@@ -1,6 +1,45 @@
 # Отчёт о последовательном и параллельном выполнении тестов
 
-Дата замеров: 18.11.2026. Выполнены три полных запуска `mvn clean test` для каждого режима: 1, 2, 4, 6 и 10 потоков. 
+Дата замеров — 18.11.2026. Выполнены три полных запуска `mvn clean test` для каждого режима — 1, 2, 4, 6 и 10 потоков.
+
+## Конфигурация параллельного запуска
+
+JUnit Jupiter выполняет тестовые методы и классы параллельно. Штатная конфигурация задаёт фиксированный пул из 10 потоков. При замерах параметры переопределялись через `-D`. Для последовательных прогонов использовалось `junit.jupiter.execution.parallel.enabled=false`. В параллельных прогонах `fixed.parallelism` и `fixed.max-pool-size` получали одинаковое значение из таблицы замеров. [Полный файл junit-platform.properties](src/test/resources/junit-platform.properties)
+
+```properties
+junit.jupiter.extensions.autodetection.enabled=true
+junit.jupiter.execution.parallel.enabled=true
+junit.jupiter.execution.parallel.mode.default=concurrent
+junit.jupiter.execution.parallel.mode.classes.default=concurrent
+junit.jupiter.execution.parallel.config.strategy=fixed
+junit.jupiter.execution.parallel.config.fixed.parallelism=10
+junit.jupiter.execution.parallel.config.fixed.max-pool-size=10
+```
+
+## Изоляция данных между потоками
+
+`AuthContext` хранит токены в `ThreadLocal`. Каждый поток получает собственную карту `логин → токен`. `AuthExtension` вызывает `clear()` после каждой проверки, поэтому при повторном использовании потока следующий тест начнёт с пустой карты. [AuthContext.java](src/test/java/api/core/AuthContext.java) · [AuthExtension.java](src/test/java/jupiter/extension/AuthExtension.java)
+
+```java
+private static final ThreadLocal<Map<String, String>> TOKENS =
+        ThreadLocal.withInitial(HashMap::new);
+
+public static void clear() {
+    TOKENS.remove();
+}
+```
+
+`UserRegistry` хранит список созданных пользователей в `ThreadLocal`. После теста `UserExtension` удаляет зарегистрированных пользователей и очищает реестр в `finally`. `TestsMethodContextExtension` таким же способом привязывает контекст JUnit к потоку на время теста. [UserRegistry.java](src/test/java/jupiter/UserRegistry.java) · [UserExtension.java](src/test/java/jupiter/extension/UserExtension.java) · [TestsMethodContextExtension.java](src/test/java/jupiter/extension/TestsMethodContextExtension.java)
+
+## Замер длительности тестов
+
+`TimingExtension` записывает `System.nanoTime()` перед выполнением тела теста. После выполнения расширение извлекает и удаляет время старта из `ExtensionContext.Store` этого запуска теста. Поэтому одновременные вызовы, в том числе отдельные случаи параметризованного теста, хранят замеры раздельно. JUnit автоматически подключает расширение через файл регистрации. [TimingExtension.java](src/test/java/jupiter/extension/TimingExtension.java) · [Файл регистрации расширений JUnit](src/test/resources/META-INF/services/org.junit.jupiter.api.extension.Extension)
+
+```java
+context.getStore(namespace).put("start", System.nanoTime());
+```
+
+Длительность тела теста выводится в строке `Test finished …, test duration … ms`. Таблица ниже использует длительности фаз из Maven Build Time Profiler. «Старт приложения» складывается из фаз `clean`, `process-resources`, `compile`, `process-test-resources` и `test-compile`. «Прогон тестов» соответствует фазе `test` с подготовкой и очисткой тестовых данных. Общее время равно сумме этих двух значений. Таблица сохраняет замеры от 18.11.2026. Хранение времени старта в `ExtensionContext.Store` добавлено после замеров по итогам проверки реализации.
 
 ## Все замеры, секунды
 
