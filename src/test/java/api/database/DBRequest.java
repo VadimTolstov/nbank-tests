@@ -58,11 +58,11 @@ public class DBRequest {
     private UserDao mapToUserDao(ResultSet resultSet) throws SQLException {
         if (resultSet.next()) {
             return UserDao.builder()
-                    .id(resultSet.getLong("id"))
-                    .username(resultSet.getString("username"))
-                    .password(resultSet.getString("password"))
-                    .role(resultSet.getString("role"))
-                    .name(resultSet.getString("name"))
+                    .id(resultSet.getLong(Column.ID.sql()))
+                    .username(resultSet.getString(Column.USERNAME.sql()))
+                    .password(resultSet.getString(Column.PASSWORD.sql()))
+                    .role(resultSet.getString(Column.ROLE.sql()))
+                    .name(resultSet.getString(Column.NAME.sql()))
                     .build();
         }
         return null;
@@ -71,10 +71,10 @@ public class DBRequest {
     private AccountDao mapToAccountDao(ResultSet resultSet) throws SQLException {
         if (resultSet.next()) {
             return AccountDao.builder()
-                    .id(resultSet.getLong("id"))
-                    .accountNumber(resultSet.getString("account_number"))
-                    .balance(resultSet.getDouble("balance"))
-                    .customerId(resultSet.getLong("customer_id"))
+                    .id(resultSet.getLong(Column.ID.sql()))
+                    .accountNumber(resultSet.getString(Column.ACCOUNT_NUMBER.sql()))
+                    .balance(resultSet.getDouble(Column.BALANCE.sql()))
+                    .customerId(resultSet.getLong(Column.CUSTOMER_ID.sql()))
                     .build();
         }
         return null;

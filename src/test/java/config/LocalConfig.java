@@ -31,7 +31,7 @@ public enum LocalConfig implements Config {
 
     @Override
     public @NotNull String nbankJdbcUrl() {
-        return url(dbDriver(), localhost(), "5433") + "nbank";
+        return url(dbDriver(), localhost(), "5433") + "nbank?connectTimeout=5&socketTimeout=10";
     }
 
 

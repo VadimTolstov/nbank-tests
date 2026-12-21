@@ -1,5 +1,7 @@
 package tests.api;
 
+import api.APIVersion;
+import models.rest.UserRole;
 import api.spec.RequestSpecs;
 import api.spec.ResponseSpecs;
 import jupiter.annotation.AdminApiLogin;
@@ -12,6 +14,9 @@ import api.requests.skelethon.Endpoint;
 import api.requests.skelethon.requesters.AuthRequester;
 import api.requests.skelethon.step.AdminStep;
 
+import static api.dao.comparison.DatabaseAssertions.assertThatUser;
+
+@APIVersion(versions = {"with_validation_fix", "with_database", "with_database_with_fix"})
 @RestTest
 public class LoginUserTest {
 
@@ -24,6 +29,7 @@ public class LoginUserTest {
         ).login(AdminConstants.LOGIN, AdminConstants.PASSWORD);
 
         Assertions.assertNotNull(token);
+        assertThatUser(AdminConstants.LOGIN).hasRole(UserRole.ADMIN);
     }
 
     @AdminApiLogin
@@ -38,5 +44,6 @@ public class LoginUserTest {
         ).login(user.username(), user.password());
 
         Assertions.assertNotNull(token);
+        assertThatUser(user.username()).hasRole(user.role());
     }
 }

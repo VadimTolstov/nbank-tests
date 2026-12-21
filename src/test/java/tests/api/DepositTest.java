@@ -1,5 +1,6 @@
 package tests.api;
 
+import api.APIVersion;
 import api.ApiErrors;
 import jupiter.annotation.Account;
 import jupiter.annotation.ApiLogin;
@@ -23,11 +24,14 @@ import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.stream.Stream;
 
+import static api.dao.comparison.DatabaseAssertions.assertThatAccount;
 import static api.ApiLimits.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
+@APIVersion(versions = {"with_validation_fix", "with_database", "with_database_with_fix"})
 @RestTest
 public class DepositTest {
+
     private final static long NON_EXISTENT_ACCOUNT_ID = Long.MAX_VALUE;
 
     // ---------- POSITIVE:  ----------
@@ -50,6 +54,7 @@ public class DepositTest {
 
         assertThat(Objects.requireNonNull(UserStep.getAccountById(user.username(), accountId)).balance())
                 .isEqualByComparingTo(amount);
+        assertThatAccount(accountId).hasBalance(amount);
     }
 
     // ---------- NEGATIVE: границы  ----------
@@ -61,11 +66,33 @@ public class DepositTest {
         );
     }
 
+    static Stream<Arguments> databaseAmounts() {
+        return Stream.of(
+            Arguments.of(DEPOSIT_MAX.add(MINIMUM_STEP_DEPOSIT), "Deposit amount exceeds the 5000 limit"),
+            Arguments.of(DEPOSIT_MIN.subtract(MINIMUM_STEP_DEPOSIT), "Invalid account or amount"),
+            Arguments.of(MINIMUM_STEP_DEPOSIT.negate(), "Invalid account or amount")
+        );
+    }
+
+    @APIVersion
     @User(randomAccounts = 1)
     @ApiLogin
     @ParameterizedTest
     @MethodSource("amountInvalidData")
     public void depositInvalidBoundaryAmountDoesNotChangeBalanceTest(BigDecimal amount, String errorMessage, CreateUserJsonResponse user) {
+        verifyRejectedDeposit(amount, errorMessage, user);
+    }
+
+    @APIVersion(versions = {"with_database", "with_database_with_fix"})
+    @User(randomAccounts = 1)
+    @ApiLogin
+    @ParameterizedTest
+    @MethodSource("databaseAmounts")
+    void rejectedDepositPreservesBalance(BigDecimal amount, String message, CreateUserJsonResponse user) {
+        verifyRejectedDeposit(amount, message, user);
+    }
+
+    private void verifyRejectedDeposit(BigDecimal amount, String errorMessage, CreateUserJsonResponse user) {
         Long accountId = Objects.requireNonNull(user.accounts().getFirst().id());
         DepositStep.depositExpectingError(
                 user.username(),
@@ -76,6 +103,7 @@ public class DepositTest {
 
         assertThat(Objects.requireNonNull(UserStep.getAccountById(user.username(), accountId)).balance())
                 .isEqualByComparingTo(BigDecimal.ZERO);
+        assertThatAccount(accountId).hasBalance(BigDecimal.ZERO);
     }
 
     // ---------- POSITIVE: накопление ----------
@@ -90,6 +118,7 @@ public class DepositTest {
         });
         assertThat(Objects.requireNonNull(UserStep.getAccountById(user.username(), accountId)).balance())
                 .isEqualByComparingTo(DEPOSIT_MAX.multiply(BigDecimal.valueOf(count)));
+        assertThatAccount(accountId).hasBalance(DEPOSIT_MAX.multiply(BigDecimal.valueOf(count)));
     }
 
     // ---------- NEGATIVE: невалидные типы / аккаунт ----------
@@ -107,6 +136,7 @@ public class DepositTest {
         assertThat(Objects.requireNonNull(UserStep.getAccountById(user.username(),
                 user.accounts().getFirst().id())).balance()
         ).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThatAccount(user.getAccountId()).hasBalance(BigDecimal.ZERO);
     }
 
     @Data(users = {
@@ -137,5 +167,7 @@ public class DepositTest {
                         second.accounts().getFirst().id())).balance()
                 ).isEqualByComparingTo(BigDecimal.ZERO)
         );
+        assertThatAccount(first.getAccountId()).hasBalance(DEPOSIT_MAX);
+        assertThatAccount(second.getAccountId()).hasBalance(BigDecimal.ZERO);
     }
 }
