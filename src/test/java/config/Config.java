@@ -10,6 +10,14 @@ public interface Config {
                 : LocalConfig.instance;
     }
 
+    default String apiVersion() {
+        String version = System.getProperty("api.version", "with_database_with_fix");
+        return switch (version) {
+            case "with_validation_fix", "with_database", "with_database_with_fix" -> version;
+            default -> throw new IllegalArgumentException("Unsupported api.version " + version);
+        };
+    }
+
     @NotNull
     String nbankUrl();
 

@@ -1,5 +1,7 @@
 package tests.api;
 
+import api.APIVersion;
+import api.dao.comparison.DatabaseAssertions;
 import api.ApiErrors;
 import api.ApiLimits;
 import api.requests.skelethon.step.TransferStep;
@@ -27,8 +29,10 @@ import static api.ApiLimits.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
+@APIVersion(versions = {"with_validation_fix", "with_database", "with_database_with_fix"})
 @RestTest
 public class TransferTest {
+    private final DatabaseAssertions database = new DatabaseAssertions();
 
     // ---------- POSITIVE ----------
     static Stream<Arguments> validTransferAmounts() {
@@ -70,6 +74,8 @@ public class TransferTest {
                 () -> assertThat(Objects.requireNonNull(UserStep.getAccountById(secondUser.username(), secondAccountId)).balance())
                         .isEqualByComparingTo(amountSent)
         );
+        database.verifyBalance(firstAccountId, remainingAmount);
+        database.verifyBalance(secondAccountId, amountSent);
     }
 
     /**
@@ -96,6 +102,8 @@ public class TransferTest {
                 () -> assertThat(Objects.requireNonNull(UserStep.getAccountById(user.username(), secondAccountId)).balance())
                         .isEqualByComparingTo(TRANSFER_MIN)
         );
+        database.verifyBalance(firstAccountId, TRANSFER_MAX.subtract(TRANSFER_MIN));
+        database.verifyBalance(secondAccountId, TRANSFER_MIN);
     }
 
     /**
@@ -130,8 +138,9 @@ public class TransferTest {
                 () -> assertThat(Objects.requireNonNull(UserStep.getAccountById(secondUser.username(), secondAccountId)).balance())
                         .isEqualByComparingTo(ApiLimits.TRANSFER_MAX_STR)
         );
+        database.verifyBalance(firstAccountId, BigDecimal.ZERO);
+        database.verifyBalance(secondAccountId, TRANSFER_MAX);
     }
-
 
     // ---------- NEGATIVE: границы ----------
     public static Stream<Arguments> transferInvalidData() {
@@ -142,6 +151,15 @@ public class TransferTest {
         );
     }
 
+    static Stream<Arguments> databaseAmounts() {
+        return Stream.of(
+            Arguments.of(TRANSFER_MAX.add(MINIMUM_STEP_TRANSFER), ApiErrors.Transfer.LIMIT_10000),
+            Arguments.of(TRANSFER_MIN.subtract(MINIMUM_STEP_TRANSFER), ApiErrors.Transfer.INVALID),
+            Arguments.of(TRANSFER_MIN.negate(), ApiErrors.Transfer.INVALID)
+        );
+    }
+
+    @APIVersion
     @Data(
             users = {
                     @User(accounts = {@Account(balance = TRANSFER_20000_STR)}),
@@ -152,6 +170,22 @@ public class TransferTest {
     @ParameterizedTest
     @MethodSource("transferInvalidData")
     public void transferInvalidBoundaryAmountDoesNotChangeBalancesTest(BigDecimal amountSent, String errorMessage, TestData data) {
+        verifyRejectedTransfer(amountSent, errorMessage, data);
+    }
+
+    @APIVersion(versions = {"with_database", "with_database_with_fix"})
+    @Data(users = {
+        @User(accounts = {@Account(balance = TRANSFER_20000_STR)}),
+        @User(randomAccounts = 1)
+    })
+    @ApiLogin
+    @ParameterizedTest
+    @MethodSource("databaseAmounts")
+    void rejectedTransferPreservesBalances(BigDecimal amount, String message, TestData data) {
+        verifyRejectedTransfer(amount, message, data);
+    }
+
+    private void verifyRejectedTransfer(BigDecimal amountSent, String errorMessage, TestData data) {
         CreateUserJsonResponse firstUser = data.usersJson().getFirst();
         CreateUserJsonResponse secondUser = data.usersJson().getLast();
 
@@ -169,6 +203,8 @@ public class TransferTest {
                 () -> assertThat(Objects.requireNonNull(UserStep.getAccountById(secondUser.username(), secondAccountId)).balance())
                         .isEqualByComparingTo(BigDecimal.ZERO)
         );
+        database.verifyBalance(firstAccountId, TRANSFER_20000);
+        database.verifyBalance(secondAccountId, BigDecimal.ZERO);
     }
 
     // ---------- NEGATIVE: превышение баланса ----------
@@ -203,5 +239,7 @@ public class TransferTest {
                 () -> assertThat(Objects.requireNonNull(UserStep.getAccountById(secondUser.username(), secondAccountId)).balance())
                         .isEqualByComparingTo(BigDecimal.ZERO)
         );
+        database.verifyBalance(firstAccountId, TRANSFER_MIN);
+        database.verifyBalance(secondAccountId, BigDecimal.ZERO);
     }
 }
