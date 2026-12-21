@@ -1,7 +1,6 @@
 package tests.api;
 
 import api.APIVersion;
-import api.dao.comparison.DatabaseAssertions;
 import api.ApiErrors;
 import api.ApiLimits;
 import api.requests.skelethon.step.TransferStep;
@@ -25,6 +24,7 @@ import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.stream.Stream;
 
+import static api.dao.comparison.DatabaseAssertions.assertThatAccount;
 import static api.ApiLimits.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -32,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 @APIVersion(versions = {"with_validation_fix", "with_database", "with_database_with_fix"})
 @RestTest
 public class TransferTest {
-    private final DatabaseAssertions database = new DatabaseAssertions();
 
     // ---------- POSITIVE ----------
     static Stream<Arguments> validTransferAmounts() {
@@ -74,8 +73,8 @@ public class TransferTest {
                 () -> assertThat(Objects.requireNonNull(UserStep.getAccountById(secondUser.username(), secondAccountId)).balance())
                         .isEqualByComparingTo(amountSent)
         );
-        database.verifyBalance(firstAccountId, remainingAmount);
-        database.verifyBalance(secondAccountId, amountSent);
+        assertThatAccount(firstAccountId).hasBalance(remainingAmount);
+        assertThatAccount(secondAccountId).hasBalance(amountSent);
     }
 
     /**
@@ -102,8 +101,8 @@ public class TransferTest {
                 () -> assertThat(Objects.requireNonNull(UserStep.getAccountById(user.username(), secondAccountId)).balance())
                         .isEqualByComparingTo(TRANSFER_MIN)
         );
-        database.verifyBalance(firstAccountId, TRANSFER_MAX.subtract(TRANSFER_MIN));
-        database.verifyBalance(secondAccountId, TRANSFER_MIN);
+        assertThatAccount(firstAccountId).hasBalance(TRANSFER_MAX.subtract(TRANSFER_MIN));
+        assertThatAccount(secondAccountId).hasBalance(TRANSFER_MIN);
     }
 
     /**
@@ -138,8 +137,8 @@ public class TransferTest {
                 () -> assertThat(Objects.requireNonNull(UserStep.getAccountById(secondUser.username(), secondAccountId)).balance())
                         .isEqualByComparingTo(ApiLimits.TRANSFER_MAX_STR)
         );
-        database.verifyBalance(firstAccountId, BigDecimal.ZERO);
-        database.verifyBalance(secondAccountId, TRANSFER_MAX);
+        assertThatAccount(firstAccountId).hasBalance(BigDecimal.ZERO);
+        assertThatAccount(secondAccountId).hasBalance(TRANSFER_MAX);
     }
 
     // ---------- NEGATIVE: границы ----------
@@ -203,8 +202,8 @@ public class TransferTest {
                 () -> assertThat(Objects.requireNonNull(UserStep.getAccountById(secondUser.username(), secondAccountId)).balance())
                         .isEqualByComparingTo(BigDecimal.ZERO)
         );
-        database.verifyBalance(firstAccountId, TRANSFER_20000);
-        database.verifyBalance(secondAccountId, BigDecimal.ZERO);
+        assertThatAccount(firstAccountId).hasBalance(TRANSFER_20000);
+        assertThatAccount(secondAccountId).hasBalance(BigDecimal.ZERO);
     }
 
     // ---------- NEGATIVE: превышение баланса ----------
@@ -239,7 +238,7 @@ public class TransferTest {
                 () -> assertThat(Objects.requireNonNull(UserStep.getAccountById(secondUser.username(), secondAccountId)).balance())
                         .isEqualByComparingTo(BigDecimal.ZERO)
         );
-        database.verifyBalance(firstAccountId, TRANSFER_MIN);
-        database.verifyBalance(secondAccountId, BigDecimal.ZERO);
+        assertThatAccount(firstAccountId).hasBalance(TRANSFER_MIN);
+        assertThatAccount(secondAccountId).hasBalance(BigDecimal.ZERO);
     }
 }

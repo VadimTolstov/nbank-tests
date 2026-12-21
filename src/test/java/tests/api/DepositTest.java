@@ -1,7 +1,6 @@
 package tests.api;
 
 import api.APIVersion;
-import api.dao.comparison.DatabaseAssertions;
 import api.ApiErrors;
 import jupiter.annotation.Account;
 import jupiter.annotation.ApiLogin;
@@ -25,13 +24,13 @@ import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.stream.Stream;
 
+import static api.dao.comparison.DatabaseAssertions.assertThatAccount;
 import static api.ApiLimits.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @APIVersion(versions = {"with_validation_fix", "with_database", "with_database_with_fix"})
 @RestTest
 public class DepositTest {
-    private final DatabaseAssertions database = new DatabaseAssertions();
 
     private final static long NON_EXISTENT_ACCOUNT_ID = Long.MAX_VALUE;
 
@@ -55,7 +54,7 @@ public class DepositTest {
 
         assertThat(Objects.requireNonNull(UserStep.getAccountById(user.username(), accountId)).balance())
                 .isEqualByComparingTo(amount);
-        database.verifyBalance(accountId, amount);
+        assertThatAccount(accountId).hasBalance(amount);
     }
 
     // ---------- NEGATIVE: границы  ----------
@@ -104,7 +103,7 @@ public class DepositTest {
 
         assertThat(Objects.requireNonNull(UserStep.getAccountById(user.username(), accountId)).balance())
                 .isEqualByComparingTo(BigDecimal.ZERO);
-        database.verifyBalance(accountId, BigDecimal.ZERO);
+        assertThatAccount(accountId).hasBalance(BigDecimal.ZERO);
     }
 
     // ---------- POSITIVE: накопление ----------
@@ -119,7 +118,7 @@ public class DepositTest {
         });
         assertThat(Objects.requireNonNull(UserStep.getAccountById(user.username(), accountId)).balance())
                 .isEqualByComparingTo(DEPOSIT_MAX.multiply(BigDecimal.valueOf(count)));
-        database.verifyBalance(accountId, DEPOSIT_MAX.multiply(BigDecimal.valueOf(count)));
+        assertThatAccount(accountId).hasBalance(DEPOSIT_MAX.multiply(BigDecimal.valueOf(count)));
     }
 
     // ---------- NEGATIVE: невалидные типы / аккаунт ----------
@@ -137,7 +136,7 @@ public class DepositTest {
         assertThat(Objects.requireNonNull(UserStep.getAccountById(user.username(),
                 user.accounts().getFirst().id())).balance()
         ).isEqualByComparingTo(BigDecimal.ZERO);
-        database.verifyBalance(user.getAccountId(), BigDecimal.ZERO);
+        assertThatAccount(user.getAccountId()).hasBalance(BigDecimal.ZERO);
     }
 
     @Data(users = {
@@ -168,7 +167,7 @@ public class DepositTest {
                         second.accounts().getFirst().id())).balance()
                 ).isEqualByComparingTo(BigDecimal.ZERO)
         );
-        database.verifyBalance(first.getAccountId(), DEPOSIT_MAX);
-        database.verifyBalance(second.getAccountId(), BigDecimal.ZERO);
+        assertThatAccount(first.getAccountId()).hasBalance(DEPOSIT_MAX);
+        assertThatAccount(second.getAccountId()).hasBalance(BigDecimal.ZERO);
     }
 }

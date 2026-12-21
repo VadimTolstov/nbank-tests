@@ -1,7 +1,6 @@
 package tests.api;
 
 import api.APIVersion;
-import api.dao.comparison.DatabaseAssertions;
 import api.ApiErrors;
 import api.requests.skelethon.Endpoint;
 import api.requests.skelethon.requesters.CrudRequester;
@@ -24,10 +23,11 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static api.dao.comparison.DatabaseAssertions.assertThatUser;
+
 @APIVersion(versions = {"with_validation_fix", "with_database", "with_database_with_fix"})
 @RestTest
 public class CreateUserTest {
-    private final DatabaseAssertions database = new DatabaseAssertions();
 
     @AdminApiLogin
     @Test
@@ -38,7 +38,7 @@ public class CreateUserTest {
 
         ModelAssertions.assertThatModels(userJsonRequest, userJsonResponse).match();
         ModelAssertions.assertThatModels(userJsonRequest, AdminStep.getUserById(userJsonResponse.id())).match();
-        database.verifyUser(userJsonResponse);
+        assertThatUser(userJsonResponse.username()).matches(userJsonResponse);
     }
 
     public static Stream<Arguments> userInvalidData() {
@@ -61,6 +61,6 @@ public class CreateUserTest {
         ).post(new CreateUserJsonRequest(username, password, role));
 
         Assertions.assertNull(AdminStep.getUserByUsername(username));
-        database.verifyAbsence(username);
+        assertThatUser(username).doesNotExist();
     }
 }

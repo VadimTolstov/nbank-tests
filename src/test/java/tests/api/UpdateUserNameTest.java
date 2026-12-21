@@ -1,7 +1,6 @@
 package tests.api;
 
 import api.APIVersion;
-import api.dao.comparison.DatabaseAssertions;
 import api.ApiErrors;
 import api.spec.RequestSpecs;
 import api.spec.ResponseSpecs;
@@ -25,10 +24,11 @@ import api.requests.skelethon.step.UserStep;
 
 import java.util.stream.Stream;
 
+import static api.dao.comparison.DatabaseAssertions.assertThatUser;
+
 @APIVersion(versions = {"with_validation_fix", "with_database", "with_database_with_fix"})
 @RestTest
 public class UpdateUserNameTest {
-    private final DatabaseAssertions database = new DatabaseAssertions();
 
     // ---------- positives ----------
     @User
@@ -48,7 +48,7 @@ public class UpdateUserNameTest {
 
         CustomerProfileJsonResponse profile = UserStep.getProfile(user.username());
         Assertions.assertThat(profile.name()).isEqualTo(name);
-        database.verifyName(user.id(), name);
+        assertThatUser(user.id()).hasName(name);
     }
 
     // ---------- negatives: invalid name ----------
@@ -83,6 +83,6 @@ public class UpdateUserNameTest {
 
         CustomerProfileJsonResponse profile = UserStep.getProfile(user.username());
         ModelAssertions.assertThatModels(profile, user).match();
-        database.verifyUser(user);
+        assertThatUser(user.username()).matches(user);
     }
 }
