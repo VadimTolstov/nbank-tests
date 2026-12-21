@@ -20,4 +20,24 @@ public enum DockerConfig implements Config {
     public @NotNull String selenoidUrl() {
         return "";
     }
+
+    @Override
+    public @NotNull String nbankJdbcUrl() {
+        return "";
+    }
+
+    @Override
+    public @NotNull String dbUsername() {
+        return "";
+    }
+
+    @Override
+    public @NotNull String dbPassword() {
+        return "";
+    }
+
+    @Override
+    public @NotNull String dbDriver() {
+        return "";
+    }
 }

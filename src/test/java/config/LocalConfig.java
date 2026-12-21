@@ -6,8 +6,7 @@ import org.jetbrains.annotations.NotNull;
 public enum LocalConfig implements Config {
     instance;
 
-    @NotNull
-    private String localhost() {
+    private @NotNull String localhost() {
         return "127.0.0.1";
     }
 
@@ -27,6 +26,29 @@ public enum LocalConfig implements Config {
 
     @Override
     public @NotNull String selenoidUrl() {
-        return "http://localhost:4444/wd/hub";
+        return serverUrl("4444") + "wd/hub";
     }
+
+    @Override
+    public @NotNull String nbankJdbcUrl() {
+        return url(dbDriver(), localhost(), "5433") + "nbank";
+    }
+
+
+    @Override
+    public @NotNull String dbUsername() {
+        return "postgres";
+    }
+
+    @Override
+    public @NotNull String dbPassword() {
+        return "postgres";
+    }
+
+    @Override
+    public @NotNull String dbDriver() {
+        return "jdbc:postgresql";
+    }
+
+
 }
