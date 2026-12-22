@@ -11,6 +11,8 @@ import models.rest.*;
 import org.apache.http.HttpStatus;
 import service.AccountsClient;
 
+import java.math.BigDecimal;
+
 public class AccountsApiClient implements AccountsClient, RequestExecutor {
     private static final Config CFG = Config.getInstance();
 
@@ -59,11 +61,21 @@ public class AccountsApiClient implements AccountsClient, RequestExecutor {
     @Override
     public DepositJsonResponse deposit(@NonNull String username, @NonNull DepositJsonRequest depositJsonRequest) {
         return post(restClient.authRequest(username),
-                AccountsEndpoints.DEPOSIT,
-                depositJsonRequest,
-                ResponseSpecs.OK,
-                DepositJsonResponse.class
+            AccountsEndpoints.DEPOSIT,
+            depositBody(depositJsonRequest),
+            ResponseSpecs.OK,
+            DepositJsonResponse.class
         );
+    }
+
+    private BaseModel depositBody(DepositJsonRequest request) {
+        return CFG.apiVersion().equals("with_fraud_check_with_transfer_fix")
+            ? new Deposit(request.accountId(), request.amount())
+            : request;
+    }
+
+    /** Версия с фрод-проверкой принимает сумму пополнения в поле amount. */
+    private record Deposit(Long accountId, BigDecimal amount) implements BaseModel {
     }
 
     public void performDepositExpectingError(@NonNull String username,
@@ -74,7 +86,7 @@ public class AccountsApiClient implements AccountsClient, RequestExecutor {
         executeVoid(
                 restClient.authRequest(username),
                 ResponseSpecs.errorWithField(expectedStatus, errorWithField, message),
-                s -> s.body(depositJsonRequest).post(AccountsEndpoints.DEPOSIT)
+                s -> s.body(depositBody(depositJsonRequest)).post(AccountsEndpoints.DEPOSIT)
         );
     }
 }
