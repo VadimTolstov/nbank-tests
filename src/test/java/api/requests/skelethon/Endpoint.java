@@ -76,6 +76,12 @@ public enum Endpoint {
             TransferJson.class
     ),
 
+    ACCOUNTS_TRANSFER_WITH_FRAUD_CHECK(
+        "accounts/transfer-with-fraud-check",
+        TransferJson.class,
+        FraudTransferJsonResponse.class
+    ),
+
     // ---------- Customer ----------
 
     /**
