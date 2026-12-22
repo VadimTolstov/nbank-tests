@@ -1,5 +1,7 @@
 package jupiter.annotation;
 
+import models.rest.FraudDecision;
+
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -8,6 +10,12 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.METHOD, ElementType.TYPE})
 public @interface FraudCheckMock {
+    Failure failure() default Failure.NONE;
+
+    /** Сбои при обращении банка к сервису проверки. */
+    enum Failure {
+        NONE, TIMEOUT, CONNECTION_RESET, HTTP_ERROR
+    }
 
     /**
      * The fraud check status to return
@@ -17,7 +25,7 @@ public @interface FraudCheckMock {
     /**
      * The fraud check decision
      */
-    String decision() default "APPROVED";
+    FraudDecision decision() default FraudDecision.APPROVED;
 
     /**
      * The risk score (0.0 to 1.0)

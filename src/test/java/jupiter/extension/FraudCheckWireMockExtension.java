@@ -1,73 +1,98 @@
 package jupiter.extension;
 
-
 import com.github.tomakehurst.wiremock.WireMockServer;
-import com.github.tomakehurst.wiremock.client.WireMock;
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.http.Fault;
+import config.Config;
 import jupiter.annotation.FraudCheckMock;
+import models.rest.FraudCheckJsonResponse;
 import org.junit.jupiter.api.extension.AfterEachCallback;
+import org.junit.jupiter.api.extension.AfterTestExecutionCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.ParameterContext;
+import org.junit.jupiter.api.extension.ParameterResolver;
+import org.junit.platform.commons.support.AnnotationSupport;
 
+import static com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder.okForJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 
-public class FraudCheckWireMockExtension implements BeforeEachCallback, AfterEachCallback {
-
-    private WireMockServer wireMockServer;
+public class FraudCheckWireMockExtension implements BeforeEachCallback, AfterTestExecutionCallback,
+    AfterEachCallback, ParameterResolver {
+    private static final ExtensionContext.Namespace NAMESPACE =
+        ExtensionContext.Namespace.create(FraudCheckWireMockExtension.class);
 
     @Override
     public void beforeEach(ExtensionContext context) {
-        // Find the FraudCheckMock annotation on the test method or class
-        FraudCheckMock mockConfig = context.getTestMethod()
-                .map(method -> method.getAnnotation(FraudCheckMock.class))
-                .orElseGet(() -> context.getTestClass()
-                        .map(clazz -> clazz.getAnnotation(FraudCheckMock.class))
-                        .orElse(null));
-
-        if (mockConfig != null) {
-            setupWireMock(mockConfig);
-        }
+        AnnotationSupport.findAnnotation(context.getRequiredTestMethod(), FraudCheckMock.class)
+            .or(() -> AnnotationSupport.findAnnotation(context.getRequiredTestClass(), FraudCheckMock.class))
+            .ifPresent(config -> {
+                WireMockServer server = new WireMockServer(wireMockConfig().port(config.port()));
+                server.start();
+                context.getStore(NAMESPACE).put(WireMockServer.class, server);
+                context.getStore(NAMESPACE).put(FraudCheckMock.class, config);
+                var model = model(config);
+                context.getStore(NAMESPACE).put(FraudCheckJsonResponse.class, model);
+                server.stubFor(post(urlPathMatching(config.endpoint())).willReturn(response(config, model)));
+            });
     }
 
-    private void setupWireMock(FraudCheckMock config) {
-        wireMockServer = new WireMockServer(WireMockConfiguration.wireMockConfig().port(config.port()));
-        wireMockServer.start();
-        WireMock.configureFor("0.0.0.0", config.port());
+    @Override
+    public boolean supportsParameter(ParameterContext parameter, ExtensionContext context) {
+        return parameter.getParameter().getType().equals(FraudCheckJsonResponse.class)
+            && context.getStore(NAMESPACE).get(FraudCheckJsonResponse.class) != null;
+    }
 
-        // Create the response body based on annotation parameters
-        String responseBody = String.format("{\n" +
-                        "  \"status\": \"%s\",\n" +
-                        "  \"decision\": \"%s\",\n" +
-                        "  \"riskScore\": %.1f,\n" +
-                        "  \"reason\": \"%s\",\n" +
-                        "  \"requiresManualReview\": %s,\n" +
-                        "  \"additionalVerificationRequired\": %s\n" +
-                        "}",
-                config.status(),
-                config.decision(),
-                config.riskScore(),
-                config.reason(),
-                config.requiresManualReview(),
-                config.additionalVerificationRequired());
+    @Override
+    public FraudCheckJsonResponse resolveParameter(ParameterContext parameter, ExtensionContext context) {
+        return context.getStore(NAMESPACE).get(FraudCheckJsonResponse.class, FraudCheckJsonResponse.class);
+    }
 
-        // Mock the fraud detection service endpoint
-        stubFor(post(urlPathMatching(config.endpoint()))
-                .willReturn(aResponse()
-                        .withStatus(200)
-                        .withHeader("Content-Type", "application/json")
-                        .withBody(responseBody)));
+    private FraudCheckJsonResponse model(FraudCheckMock config) {
+        return new FraudCheckJsonResponse(
+            config.status(),
+            config.decision(),
+            config.riskScore(),
+            config.reason(),
+            config.requiresManualReview(),
+            config.additionalVerificationRequired()
+        );
+    }
+
+    private ResponseDefinitionBuilder response(FraudCheckMock config, FraudCheckJsonResponse model) {
+        return switch (config.failure()) {
+            case NONE -> okForJson(model);
+            case TIMEOUT -> okForJson(model).withFixedDelay(Config.getInstance().fraudDelayMillis());
+            case CONNECTION_RESET -> aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER);
+            case HTTP_ERROR -> okForJson(model).withStatus(503);
+        };
+    }
+
+    @Override
+    public void afterTestExecution(ExtensionContext context) {
+        var store = context.getStore(NAMESPACE);
+        var config = store.get(FraudCheckMock.class, FraudCheckMock.class);
+        if (config != null) {
+            store.get(WireMockServer.class, WireMockServer.class)
+                .verify(postRequestedFor(urlPathMatching(config.endpoint())));
+        }
     }
 
     @Override
     public void afterEach(ExtensionContext context) {
-        if (wireMockServer != null) {
-            wireMockServer.stop();
+        var server = context.getStore(NAMESPACE).remove(WireMockServer.class, WireMockServer.class);
+        if (server != null) {
+            server.stop();
         }
     }
 
     public String getBaseUrl() {
-        if (wireMockServer != null) {
-            return "http://host.docker.internal:" + wireMockServer.port();
+        var context = TestsMethodContextExtension.context();
+        if (context == null) {
+            return null;
         }
-        return null;
-    }}
+        var server = context.getStore(NAMESPACE).get(WireMockServer.class, WireMockServer.class);
+        return server == null ? null : "http://host.docker.internal:" + server.port();
+    }
+}

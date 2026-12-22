@@ -19,6 +19,13 @@ public record TransferJson(
         @JsonProperty("message")
         String message
 ) implements BaseModel {
-
+    public static TransferJson between(CreateUserJsonResponse sender, CreateUserJsonResponse receiver, BigDecimal amount) {
+        return new TransferJson(
+            sender.accounts().getFirst().id(),
+            receiver.accounts().getFirst().id(),
+            amount,
+            ""
+        );
+    }
 }
 
